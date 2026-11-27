@@ -50,6 +50,7 @@ private:
 	TSharedPtr<FChangeEntry> Selected;
 
 	FString FilterText;
+	FString LastHeadCommit;
 	bool bOnlyCurrentMap = true;
 	bool bShowLevelOnly = false;
 	bool bShowModified = true;

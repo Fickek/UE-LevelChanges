@@ -44,8 +44,10 @@ UPackage* FLevelChangesDiff::LoadHeadPackage(const FChangeEntry& Entry, FString&
 
 	const FString Ext = FPaths::GetExtension(Entry.ProjectPath, true);
 	const FString TempFile = FPaths::ConvertRelativePathToFull(
-		FPaths::DiffDir() / FString::Printf(TEXT("LevelChanges/HEAD-%s%s"),
-			*FPaths::GetBaseFilename(Entry.ProjectPath), *Ext));
+		FPaths::DiffDir() / FString::Printf(TEXT("LevelChanges/HEAD-%s-%lld%s"),
+			*FPaths::GetBaseFilename(Entry.ProjectPath), FDateTime::UtcNow().GetTicks(), *Ext));
+	// Unique name each time: a previously loaded HEAD package may keep its file
+	// locked, so overwriting the same file on the next Refresh would fail.
 
 	if (!FLevelChangesGit::ExtractHeadFile(Entry.RepoPath, TempFile, OutError))
 	{

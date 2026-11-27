@@ -78,7 +78,8 @@ public:
 		if (Column == LevelChangesColumns::ColStaged)
 		{
 			return SNew(STextBlock)
-				.Text(FText::FromString(E->bStaged ? TEXT("staged") : TEXT("")))
+				.Text(FText::FromString(E->bPartlyStaged ? TEXT("partly") : (E->bStaged ? TEXT("staged") : TEXT(""))))
+				.ToolTipText(FText::FromString(E->bPartlyStaged ? TEXT("Staged, but changed again after staging - stage it again to include the latest changes") : TEXT("")))
 				.ColorAndOpacity(FSlateColor(FLinearColor(0.4f, 0.8f, 1.0f)));
 		}
 		if (Column == LevelChangesColumns::ColName)
@@ -330,7 +331,22 @@ FString SLevelChangesPanel::GetCurrentMapName() const
 
 void SLevelChangesPanel::Refresh()
 {
-	FLevelChangesDiff::ClearCache();
+	// HEAD versions are cached; drop the cache only when HEAD moved
+	// (commit from the plugin, CLI, pull, checkout...)
+	const FString HeadCommit = FLevelChangesGit::GetHeadCommit();
+	if (HeadCommit != LastHeadCommit)
+	{
+		FLevelChangesDiff::ClearCache();
+		LastHeadCommit = HeadCommit;
+	}
+
+	// Keep checkboxes between refreshes
+	TSet<FString> CheckedPaths;
+	for (const TSharedPtr<FChangeEntry>& E : AllEntries)
+	{
+		if (E->bChecked) CheckedPaths.Add(E->RepoPath);
+	}
+
 	Selected.Reset();
 	Diffs.Reset();
 	if (DiffList.IsValid()) DiffList->RequestListRefresh();
@@ -343,6 +359,11 @@ void SLevelChangesPanel::Refresh()
 		AllEntries.Reset();
 		ApplyFilter();
 		return;
+	}
+
+	for (const TSharedPtr<FChangeEntry>& E : AllEntries)
+	{
+		E->bChecked = CheckedPaths.Contains(E->RepoPath);
 	}
 
 	ResolveLabels();
@@ -739,6 +760,7 @@ FReply SLevelChangesPanel::OnCommitClicked()
 	if (FLevelChangesGit::Commit(Message, Result))
 	{
 		CommitBox->SetText(FText::GetEmpty());
+		FLevelChangesDiff::ClearCache();
 		Refresh();
 		SetStatus(TEXT("Committed: ") + Result.TrimStartAndEnd());
 	}

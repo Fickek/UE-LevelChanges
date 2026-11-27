@@ -21,7 +21,11 @@ public:
 
 	static FString GetProjectDir();
 
+	/** Hash of the current HEAD commit (empty if none). */
+	static FString GetHeadCommit();
+
 private:
 	static FString QuotePathspec(const FString& RepoPath);
+	static bool RunWithPathspecFile(const FString& Command, const TArray<FString>& RepoPaths, FString& OutError);
 	static FString GetRepoPrefix();
 };

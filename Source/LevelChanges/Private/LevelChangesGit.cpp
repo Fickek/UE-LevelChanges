@@ -161,7 +161,8 @@ bool FLevelChangesGit::GetStatus(TArray<TSharedPtr<FChangeEntry>>& OutEntries, F
 		}
 
 		// Staged = index has the change and worktree has nothing on top
-		E->bStaged = (X != TEXT(' ') && X != TEXT('?')) && (Y == TEXT(' '));
+		E->bStaged = (X != TEXT(' ') && X != TEXT('?'));
+		E->bPartlyStaged = E->bStaged && (Y != TEXT(' '));
 
 		ClassifyEntry(*E);
 		OutEntries.Add(E);
@@ -170,68 +171,96 @@ bool FLevelChangesGit::GetStatus(TArray<TSharedPtr<FChangeEntry>>& OutEntries, F
 	return true;
 }
 
+static bool IsLfsPointer(const FString& File)
+{
+	if (IFileManager::Get().FileSize(*File) >= 1024)
+	{
+		return false;
+	}
+	FString Text;
+	return FFileHelper::LoadFileToString(Text, *File) && Text.StartsWith(TEXT("version https://git-lfs"));
+}
+
+static int32 RunCmd(const FString& Inner, FString& OutStdErr)
+{
+	// ExecProcess returns stdout as text, which breaks binary files,
+	// so all binary output is redirected to files through cmd.
+	int32 ReturnCode = -1;
+	FString StdOut;
+	const FString Cmd = FString::Printf(TEXT("/s /c \"%s\""), *Inner);
+	FPlatformProcess::ExecProcess(TEXT("cmd.exe"), *Cmd, &ReturnCode, &StdOut, &OutStdErr, *FLevelChangesGit::GetProjectDir());
+	return ReturnCode;
+}
+
 bool FLevelChangesGit::ExtractHeadFile(const FString& RepoPath, const FString& OutFile, FString& OutError)
 {
-	IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutFile), true);
-	IFileManager::Get().Delete(*OutFile, false, true, true);
-
-	// ExecProcess returns stdout as text, which breaks binary files,
-	// so redirect to a file through cmd.
-	// .uasset files are usually stored in Git LFS: "git show" returns only a small
-	// pointer file, so the output is piped through "git lfs smudge" to get the real content.
-	// For non-LFS files smudge passes the data through unchanged.
+	const FString FullOut = FPaths::ConvertRelativePathToFull(OutFile);
 	const FString ProjectDir = GetProjectDir();
-	const FString Cmd = FString::Printf(
-		TEXT("/s /c \"\"%s\" -C \"%s\" show \"HEAD:%s\" | \"%s\" -C \"%s\" lfs smudge \"%s\" > \"%s\"\""),
-		GitExecutable, *ProjectDir, *RepoPath,
-		GitExecutable, *ProjectDir, *RepoPath,
-		*FPaths::ConvertRelativePathToFull(OutFile));
+	IFileManager::Get().MakeDirectory(*FPaths::GetPath(FullOut), true);
+	IFileManager::Get().Delete(*FullOut, false, true, true);
 
-	int32 ReturnCode = -1;
-	FString StdOut, StdErr;
-	FPlatformProcess::ExecProcess(TEXT("cmd.exe"), *Cmd, &ReturnCode, &StdOut, &StdErr, *ProjectDir);
+	// 1) Raw blob from HEAD
+	FString StdErr;
+	const int32 Code = RunCmd(FString::Printf(TEXT("\"%s\" -C \"%s\" show \"HEAD:%s\" > \"%s\""),
+		GitExecutable, *ProjectDir, *RepoPath, *FullOut), StdErr);
 
-	if (ReturnCode != 0 || IFileManager::Get().FileSize(*OutFile) <= 0)
+	if (Code != 0 || IFileManager::Get().FileSize(*FullOut) <= 0)
 	{
-		OutError = StdErr.IsEmpty() ? TEXT("File does not exist in HEAD (new file?)") : StdErr;
+		OutError = StdErr.IsEmpty() ? TEXT("File does not exist in HEAD (new file?)") : StdErr.TrimStartAndEnd();
 		return false;
 	}
 
-	// Still an LFS pointer -> git-lfs is not installed or the object is not downloaded
-	FString Head;
-	if (IFileManager::Get().FileSize(*OutFile) < 512 && FFileHelper::LoadFileToString(Head, *OutFile)
-		&& Head.StartsWith(TEXT("version https://git-lfs")))
+	// 2) .uasset files are often stored in Git LFS: the blob is only a small pointer.
+	//    Only then run "git lfs smudge", so repos without LFS don't need git-lfs installed.
+	if (IsLfsPointer(FullOut))
 	{
-		OutError = TEXT("Got a Git LFS pointer instead of the file. Install git-lfs and run 'git lfs fetch'.");
-		return false;
+		const FString Smudged = FullOut + TEXT(".lfs");
+		StdErr.Reset();
+		const int32 LfsCode = RunCmd(FString::Printf(TEXT("\"%s\" -C \"%s\" lfs smudge \"%s\" < \"%s\" > \"%s\""),
+			GitExecutable, *ProjectDir, *RepoPath, *FullOut, *Smudged), StdErr);
+
+		if (LfsCode != 0 || IFileManager::Get().FileSize(*Smudged) <= 0 || IsLfsPointer(Smudged))
+		{
+			OutError = TEXT("File is in Git LFS but could not be downloaded. Install git-lfs and run 'git lfs fetch'. ") + StdErr.TrimStartAndEnd();
+			return false;
+		}
+		IFileManager::Get().Move(*FullOut, *Smudged, true, true);
 	}
 	return true;
 }
 
-bool FLevelChangesGit::Stage(const TArray<FString>& RepoPaths, FString& OutError)
+FString FLevelChangesGit::GetHeadCommit()
+{
+	FString Out, Err;
+	return Run(TEXT("rev-parse HEAD"), Out, Err) ? Out.TrimStartAndEnd() : FString();
+}
+
+bool FLevelChangesGit::RunWithPathspecFile(const FString& Command, const TArray<FString>& RepoPaths, FString& OutError)
 {
 	if (RepoPaths.Num() == 0) return true;
 
-	FString Args = TEXT("add -A --");
+	// Paths go through a file: hundreds of One-File-Per-Actor paths would
+	// exceed the Windows command line limit.
+	const FString ListFile = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("LevelChanges/Pathspec.txt"));
+	FString Content;
 	for (const FString& P : RepoPaths)
 	{
-		Args += TEXT(" ") + QuotePathspec(P);
+		Content += TEXT(":(top)") + P + TEXT("\n");
 	}
+	FFileHelper::SaveStringToFile(Content, *ListFile, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+
 	FString Out;
-	return Run(Args, Out, OutError);
+	return Run(FString::Printf(TEXT("%s --pathspec-from-file=\"%s\""), *Command, *ListFile), Out, OutError);
+}
+
+bool FLevelChangesGit::Stage(const TArray<FString>& RepoPaths, FString& OutError)
+{
+	return RunWithPathspecFile(TEXT("add -A"), RepoPaths, OutError);
 }
 
 bool FLevelChangesGit::Unstage(const TArray<FString>& RepoPaths, FString& OutError)
 {
-	if (RepoPaths.Num() == 0) return true;
-
-	FString Args = TEXT("restore --staged --");
-	for (const FString& P : RepoPaths)
-	{
-		Args += TEXT(" ") + QuotePathspec(P);
-	}
-	FString Out;
-	return Run(Args, Out, OutError);
+	return RunWithPathspecFile(TEXT("restore --staged"), RepoPaths, OutError);
 }
 
 bool FLevelChangesGit::Commit(const FString& Message, FString& OutResult)

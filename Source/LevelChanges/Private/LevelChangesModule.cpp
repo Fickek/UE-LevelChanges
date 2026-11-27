@@ -5,6 +5,8 @@
 #include "Widgets/Docking/SDockTab.h"
 #include "ToolMenus.h"
 #include "Styling/AppStyle.h"
+#include "HAL/FileManager.h"
+#include "Misc/Paths.h"
 
 #define LOCTEXT_NAMESPACE "FLevelChangesModule"
 
@@ -12,6 +14,9 @@ const FName FLevelChangesModule::TabName(TEXT("LevelChanges"));
 
 void FLevelChangesModule::StartupModule()
 {
+	// Remove HEAD copies left from the previous session
+	IFileManager::Get().DeleteDirectory(*(FPaths::DiffDir() / TEXT("LevelChanges")), false, true);
+
 	FGlobalTabmanager::Get()->RegisterNomadTabSpawner(TabName,
 		FOnSpawnTab::CreateRaw(this, &FLevelChangesModule::SpawnTab))
 		.SetDisplayName(LOCTEXT("TabTitle", "Level Changes"))

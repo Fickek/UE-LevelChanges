@@ -25,6 +25,7 @@ struct FChangeEntry
 	EChangeKind Kind = EChangeKind::Other;
 
 	bool bStaged = false;     // already in git index
+	bool bPartlyStaged = false; // in index, but changed again after staging
 	bool bChecked = false;    // checkbox in UI
 
 	FString RepoPath;         // path relative to repo root (for git commands)
