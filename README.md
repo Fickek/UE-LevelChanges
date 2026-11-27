@@ -1,113 +1,127 @@
 # Level Changes
 
-Editor-плагин для **Unreal Engine 5.8**, который показывает Git-изменения уровней и ассетов в понятном виде: с именами акторов вместо хэшей, сравнением свойств с последним коммитом и коммитом прямо из редактора.
+An editor plugin for **Unreal Engine 5.8** that shows Git changes of levels and assets in a readable form: actor names instead of file hashes, a property-level diff against the last commit, and stage/commit right from the editor.
 
-## Зачем
+## Why
 
-В World Partition уровни хранятся по схеме **One File Per Actor**: каждый актор лежит в отдельном файле с хэшированным именем вроде `Content/__ExternalActors__/.../7/1J/54T77B83G7EYUN3MO7YAGY.uasset`. В Git-клиенте непонятно, какой файл к какому актору относится и что в нём поменялось. Плагин решает эту проблему.
+World Partition levels use **One File Per Actor**: every actor is stored in its own file with a hashed name, like `Content/__ExternalActors__/.../7/1J/54T77B83G7EYUN3MO7YAGY.uasset`. In a Git client you can't tell which file belongs to which actor or what changed inside it. This plugin fixes that.
 
-## Возможности
+## Features
 
-- **Список изменений** из `git status`: статус (Modified / Added / Deleted / New), состояние индекса, имя актора, класс, путь к файлу.
-- **Имена вместо хэшей.** Для загруженных акторов берётся их label. Для незагруженных ячеек World Partition имя читается из дескриптора актора в Asset Registry.
-- **Фильтры:** только текущая карта, только акторы, по статусу, поиск по имени, классу и пути.
-- **Сравнение свойств с HEAD:** таблица «Свойство | Было | Стало» для актора и его компонентов.
-  - Новый объект сравнивается с дефолтами класса.
-  - У удалённого показываются значения, которые были в HEAD.
-- **Focus in level:** выделяет актор и наводит на него камеру (также по двойному клику).
-- **Open visual diff:** встроенный дифф UE против HEAD для блюпринтов, DataAsset и других ассетов.
-- **Stage / Unstage / Commit** выбранных файлов прямо из вкладки.
+- **Change list** from `git status`: status (Modified / Added / Deleted / New), index state, actor name, class and file path.
+- **Names instead of hashes.** Loaded actors use their label. Actors in unloaded World Partition cells are resolved through the actor descriptor in the Asset Registry.
+- **Deleted actors are identified.** Name, class, location and Outliner folder are read from the HEAD version, so you can see exactly what was removed.
+- **Filters:** current map only, actors only, by status, and text search by name, class or path.
+- **Property diff against HEAD:** a "Property | Was | Now" table for the actor and its components.
+  - New objects are compared to their class defaults.
+  - Deleted objects show the values they had in HEAD.
+- **Focus in level:** selects the actor and moves the camera to it (also on double-click).
+- **Open visual diff:** the built-in UE diff tool against HEAD for Blueprints, Data Assets and other assets.
+- **Stage / Unstage / Commit** selected files directly from the tab.
 
-## Требования
+## Requirements
 
 - Unreal Engine 5.8
 - Windows
-- Git, доступный в `PATH` (или полный путь в `GitExecutable` в `LevelChangesGit.cpp`)
-- Проект внутри Git-репозитория (папка проекта может быть подпапкой репозитория)
+- Git available in `PATH` (or set the full path in `GitExecutable` in `LevelChangesGit.cpp`)
+- The project must be inside a Git repository (the project folder can be a subfolder of the repo)
 
-## Установка
+## Installation
 
-### C++ проект
-1. Скопировать папку `LevelChanges` в `<Проект>/Plugins/`.
-2. ПКМ по `.uproject` → **Generate Visual Studio project files**.
-3. Собрать проект (Development Editor) или открыть `.uproject` и согласиться на пересборку.
-4. Проверить, что плагин включён: **Edit → Plugins → Level Changes**.
-
-### Blueprint-only проект
-Собрать плагин один раз:
+### As a Git submodule (recommended)
 ```bat
-"<UE_5.8>\Engine\Build\BatchFiles\RunUAT.bat" BuildPlugin ^
-  -Plugin="<путь>\LevelChanges\LevelChanges.uplugin" ^
-  -Package="<куда положить сборку>" -TargetPlatforms=Win64
+cd /d <YourProject>
+git submodule add https://github.com/Fickek/UE-LevelChanges.git Plugins/LevelChanges
+git commit -m "Add LevelChanges plugin"
 ```
-Готовую сборку положить в `<Проект>/Plugins/` или в `<UE_5.8>/Engine/Plugins/Marketplace/`, чтобы плагин был доступен во всех проектах.
+Update later with `git submodule update --remote Plugins/LevelChanges`.
+When cloning a project that uses it: `git clone --recurse-submodules <url>`.
 
-## Использование
+### Manually
+Download the repository (**Code → Download ZIP**) and unpack it to `<YourProject>/Plugins/LevelChanges`.
 
-1. Сохранить уровень (**Ctrl+Shift+S**): несохранённые изменения Git не видит.
-2. Открыть **Window → Level Changes** или кнопку **Changes** на тулбаре.
-3. Нажать **Refresh**.
-4. Выбрать строку, чтобы справа увидеть изменённые свойства.
-5. Отметить нужные файлы → **Stage checked** → проверить колонку **Index** → написать сообщение → **Commit staged**.
-6. Отправить коммит на сервер через `git push` в консоли или Git-клиенте (плагин делает только локальный коммит).
+### Building
+- **C++ project:** right-click the `.uproject` → **Generate Visual Studio project files**, then build (Development Editor), or open the `.uproject` and accept the rebuild prompt.
+- **Blueprint-only project:** build the plugin once and drop the result into `Plugins/` (or `<UE_5.8>/Engine/Plugins/Marketplace/` to make it available in every project):
+  ```bat
+  "<UE_5.8>\Engine\Build\BatchFiles\RunUAT.bat" BuildPlugin ^
+    -Plugin="<path>\LevelChanges\LevelChanges.uplugin" ^
+    -Package="<output folder>" -TargetPlatforms=Win64
+  ```
 
-### Staged и unstaged
-- **Unstaged:** файл изменён на диске, но в коммит не войдёт.
-- **Staged:** файл в индексе и войдёт в следующий коммит.
+Make sure the plugin is enabled: **Edit → Plugins → Level Changes**.
 
-Так в коммит попадает только то, что менялось намеренно. Файлы, которые UE пересохранил сам, можно оставить вне коммита. **Unstage** убирает файл из индекса, но не откатывает изменения в нём.
+## Usage
 
-**Commit staged** коммитит **все** застейдженные файлы, включая добавленные вне плагина.
+1. Save the level (**Ctrl+Shift+S**). Git can't see unsaved changes.
+2. Open **Window → Level Changes** or click **Changes** on the toolbar.
+3. Click **Refresh**.
+4. Select a row to see the changed properties on the right.
+5. Check the files you want → **Stage checked** → verify the **Index** column → write a message → **Commit staged**.
+6. Push with `git push` from a console or your Git client. The plugin only creates a local commit on the current branch.
 
-## Как это работает
+### Staged vs unstaged
+- **Unstaged:** the file is changed on disk but won't be included in the commit.
+- **Staged:** the file is in the index and will be included in the next commit.
+
+This way you commit only what you changed on purpose and can leave out files that UE re-saved on its own. **Unstage** removes a file from the index without reverting its changes.
+
+**Commit staged** commits **everything** in the index, including files staged outside the plugin.
+
+## How it works
 
 ```
-git status ──► LevelChangesGit ──► список FChangeEntry
-                                        │
-             имена и классы ◄── ResolveLabels (акторы в мире / Asset Registry)
-                                        │
-выбор строки ──► LevelChangesDiff:
-                   git show HEAD:<файл> > Saved/Diff/...   (версия из коммита)
-                   DiffUtils::LoadPackageForDiff          (загрузка во временный пакет)
-                   сравнение FProperty старого и текущего объекта
-                                        │
-                              таблица «Было / Стало»
+git status ──► LevelChangesGit ──► list of FChangeEntry
+                                         │
+           names and classes ◄── ResolveLabels (world actors / Asset Registry / HEAD for deleted)
+                                         │
+row selected ──► LevelChangesDiff:
+                   git show HEAD:<file> > Saved/Diff/...   (committed version)
+                   DiffUtils::LoadPackageForDiff          (load into a temp package)
+                   compare FProperty values of old and current object
+                                         │
+                               "Was / Now" table
 ```
 
-### Структура кода
+### Code structure
 
-| Файл | Назначение |
+| File | Purpose |
 |---|---|
-| `LevelChangesModule` | Регистрация вкладки, пункт в меню Window и кнопка на тулбаре |
-| `LevelChangesTypes.h` | Структуры `FChangeEntry`, `FPropertyChange`, статусы и типы изменений |
-| `LevelChangesGit` | Вызовы git: status, show HEAD, add, restore --staged, commit |
-| `LevelChangesDiff` | Загрузка HEAD-версии, поиск объектов, сравнение свойств и компонентов |
-| `SLevelChangesPanel` | Slate-интерфейс: списки, фильтры, кнопки, коммит |
+| `LevelChangesModule` | Registers the tab, the Window menu entry and the toolbar button |
+| `LevelChangesTypes.h` | `FChangeEntry`, `FPropertyChange`, change statuses and kinds |
+| `LevelChangesGit` | Git calls: status, show HEAD, add, restore --staged, commit |
+| `LevelChangesDiff` | Loads the HEAD version, finds objects, diffs properties and components |
+| `SLevelChangesPanel` | Slate UI: lists, filters, buttons, commit area |
 
-### Детали
-- `git status` читается построчно (`--porcelain`, `core.quotePath=false`), поэтому пути с кириллицей отображаются нормально.
-- HEAD-версия файла выгружается через `cmd.exe` в файл, потому что вывод `ExecProcess` не подходит для бинарных данных.
-- Сравниваются редактируемые свойства (`CPF_Edit`) плюс `ActorLabel` и `FolderPath`. Transient и deprecated свойства пропускаются.
-- Пути подобъектов в старой версии приводятся к текущим, чтобы ссылки на компоненты не считались изменениями.
-- Сообщение коммита передаётся через файл (`git commit -F`), чтобы корректно работали кавычки, переносы строк и кириллица.
+### Details
+- `git status` is parsed line by line (`--porcelain`, `core.quotePath=false`), so non-ASCII paths are displayed correctly.
+- The HEAD version of a file is written to disk through `cmd.exe`, because `ExecProcess` output is not binary-safe.
+- Only editable properties (`CPF_Edit`) are compared, plus `ActorLabel` and `FolderPath`. Transient and deprecated properties are skipped.
+- Subobject paths in the old version are remapped to the current ones, so component references aren't reported as changes.
+- The commit message is passed through a file (`git commit -F`), so quotes, line breaks and non-Latin text work correctly.
 
-## Ограничения
+## Limitations
 
-- Актор должен быть загружен, чтобы сравнить его текущее состояние (для World Partition нужно загрузить ячейку).
-- Для папок акторов (`__ExternalObjects__`) и не-контентных файлов сравнение свойств не показывается.
-- Сравниваются только редактируемые свойства; изменения в графах блюпринтов смотреть через **Open visual diff**.
-- Если файл помечен как Modified, а свойства не отличаются, скорее всего UE просто пересохранил его, и такой файл можно не коммитить.
-- Push и работа с ветками пока не поддерживаются.
+- An actor must be loaded to compare its current state (load the World Partition cell first).
+- No property view for actor folders (`__ExternalObjects__`) or non-content files.
+- Only editable properties are compared. For Blueprint graph changes use **Open visual diff**.
+- An actor that was added and then deleted without being committed never existed for Git, so it won't appear in the list.
+- If a file is marked Modified but no properties differ, UE most likely just re-saved it, and you can skip it.
+- No push or branch management yet.
 
-## Решение проблем
+## Troubleshooting
 
-| Симптом | Что проверить |
+| Symptom | What to check |
 |---|---|
-| «Git error» в статусной строке | Git в `PATH`, проект в репозитории |
-| Пустой список | Уровень сохранён, сняты фильтры, нажат **Refresh** |
-| «Actor is not loaded» | Загрузить ячейку в окне World Partition |
-| «Could not load HEAD version» | Файл новый (его нет в HEAD) или смотреть Output Log |
+| "Git error" in the status bar | Git is in `PATH`, the project is inside a repository |
+| Empty list | The level is saved, filters are off, **Refresh** was clicked |
+| "Actor is not loaded" | Load its cell in the World Partition window |
+| "Could not load HEAD version" | The file is new (not in HEAD), or check the Output Log |
 
-## Автор
+## License
 
-Даниил Павлов, [fickek.github.io](https://fickek.github.io)
+MIT, see [LICENSE](LICENSE).
+
+## Author
+
+Daniil Pavlov, [fickek.github.io](https://fickek.github.io)
