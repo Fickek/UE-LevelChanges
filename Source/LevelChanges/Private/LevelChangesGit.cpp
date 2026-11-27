@@ -177,9 +177,15 @@ bool FLevelChangesGit::ExtractHeadFile(const FString& RepoPath, const FString& O
 
 	// ExecProcess returns stdout as text, which breaks binary files,
 	// so redirect to a file through cmd.
+	// .uasset files are usually stored in Git LFS: "git show" returns only a small
+	// pointer file, so the output is piped through "git lfs smudge" to get the real content.
+	// For non-LFS files smudge passes the data through unchanged.
 	const FString ProjectDir = GetProjectDir();
-	const FString Cmd = FString::Printf(TEXT("/s /c \"\"%s\" -C \"%s\" show \"HEAD:%s\" > \"%s\"\""),
-		GitExecutable, *ProjectDir, *RepoPath, *FPaths::ConvertRelativePathToFull(OutFile));
+	const FString Cmd = FString::Printf(
+		TEXT("/s /c \"\"%s\" -C \"%s\" show \"HEAD:%s\" | \"%s\" -C \"%s\" lfs smudge \"%s\" > \"%s\"\""),
+		GitExecutable, *ProjectDir, *RepoPath,
+		GitExecutable, *ProjectDir, *RepoPath,
+		*FPaths::ConvertRelativePathToFull(OutFile));
 
 	int32 ReturnCode = -1;
 	FString StdOut, StdErr;
@@ -188,6 +194,15 @@ bool FLevelChangesGit::ExtractHeadFile(const FString& RepoPath, const FString& O
 	if (ReturnCode != 0 || IFileManager::Get().FileSize(*OutFile) <= 0)
 	{
 		OutError = StdErr.IsEmpty() ? TEXT("File does not exist in HEAD (new file?)") : StdErr;
+		return false;
+	}
+
+	// Still an LFS pointer -> git-lfs is not installed or the object is not downloaded
+	FString Head;
+	if (IFileManager::Get().FileSize(*OutFile) < 512 && FFileHelper::LoadFileToString(Head, *OutFile)
+		&& Head.StartsWith(TEXT("version https://git-lfs")))
+	{
+		OutError = TEXT("Got a Git LFS pointer instead of the file. Install git-lfs and run 'git lfs fetch'.");
 		return false;
 	}
 	return true;

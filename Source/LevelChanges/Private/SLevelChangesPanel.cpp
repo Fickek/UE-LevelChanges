@@ -386,6 +386,7 @@ void SLevelChangesPanel::ResolveLabels()
 			{
 				E->Label = (*Found)->GetActorLabel();
 				E->ClassName = (*Found)->GetClass()->GetName();
+				E->ClassName.RemoveFromEnd(TEXT("_C"));
 				continue;
 			}
 
@@ -407,7 +408,29 @@ void SLevelChangesPanel::ResolveLabels()
 
 			if (E->Status == EChangeStatus::Deleted)
 			{
-				E->Label = TEXT("(deleted actor) ") + E->Label;
+				// File is gone from disk and from the Asset Registry -
+				// read the actor from the HEAD version to know what was deleted
+				FString HeadError;
+				UPackage* HeadPkg = FLevelChangesDiff::LoadHeadPackage(*E, HeadError);
+				if (AActor* OldActor = Cast<AActor>(FLevelChangesDiff::FindHeadObject(*E, HeadPkg)))
+				{
+					FString ClassName = OldActor->GetClass()->GetName();
+					ClassName.RemoveFromEnd(TEXT("_C"));
+
+					const FVector Loc = OldActor->GetActorLocation();
+					E->Label = FString::Printf(TEXT("%s  (deleted)"), *OldActor->GetActorLabel());
+					E->ClassName = ClassName;
+					E->DeletedInfo = FString::Printf(TEXT("Was at X=%.0f Y=%.0f Z=%.0f"), Loc.X, Loc.Y, Loc.Z);
+					if (!OldActor->GetFolderPath().IsNone())
+					{
+						E->DeletedInfo += TEXT(", folder: ") + OldActor->GetFolderPath().ToString();
+					}
+				}
+				else
+				{
+					E->Label = TEXT("(deleted actor) ") + E->Label;
+					E->DeletedInfo = TEXT("Could not read HEAD version: ") + HeadError;
+				}
 			}
 		}
 		else if (E->Kind == EChangeKind::ActorFolder)
@@ -528,6 +551,10 @@ void SLevelChangesPanel::SelectEntry(TSharedPtr<FChangeEntry> Entry)
 	else if (Entry->Status == EChangeStatus::Deleted)
 	{
 		Header += TEXT("\nDeleted - shown values it had in HEAD.");
+		if (!Entry->DeletedInfo.IsEmpty())
+		{
+			Header += TEXT("\n") + Entry->DeletedInfo;
+		}
 	}
 
 	if (Current || Head)
