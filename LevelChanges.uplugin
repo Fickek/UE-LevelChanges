@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Level Changes",
+	"Description": "Shows Git changes of levels (One File Per Actor) and assets with readable actor names, property-level diff against HEAD, Blueprint diff, stage and commit.",
+	"Category": "Editor",
+	"CreatedBy": "Daniil Pavlov",
+	"CanContainContent": false,
+	"IsBetaVersion": true,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "LevelChanges",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
+		}
+	]
+}

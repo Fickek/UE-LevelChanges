@@ -1,0 +1,16 @@
+# Build output - rebuilt per project / engine
+Binaries/
+Intermediate/
+
+# IDE
+.vs/
+.idea/
+*.sln
+*.suo
+*.user
+*.VC.db
+*.opendb
+
+# OS
+Thumbs.db
+.DS_Store
