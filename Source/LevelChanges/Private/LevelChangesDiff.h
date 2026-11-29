@@ -19,7 +19,10 @@ public:
 	static UObject* FindHeadObject(const FChangeEntry& Entry, UPackage* HeadPackage);
 
 	/** Builds a property-level list of changes. Old may be null (new object -> compared to defaults). */
-	static void DiffObjects(const UObject* Old, const UObject* New, TArray<TSharedPtr<FPropertyChange>>& Out);
+	/** bIgnoreEditorOnlyComponents: skip editor-only / transient components (billboards, arrows...)
+	 *  that exist on the live actor but are not created for the HEAD copy. */
+	static void DiffObjects(const UObject* Old, const UObject* New, TArray<TSharedPtr<FPropertyChange>>& Out,
+		bool bIgnoreEditorOnlyComponents = true);
 
 	static void ClearCache();
 

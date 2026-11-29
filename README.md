@@ -15,6 +15,7 @@ World Partition levels use **One File Per Actor**: every actor is stored in its 
 - **Property diff against HEAD:** a "Property | Was | Now" table for the actor and its components.
   - New objects are compared to their class defaults.
   - Deleted objects show the values they had in HEAD.
+- **Hide editor-only components** toggle (on by default): skips editor-only and transient components such as billboards and arrows. They exist on the live actor but are not created for the HEAD copy, so without the filter they show up as false "added" components (`- / exists`).
 - **Focus in level:** selects the actor and moves the camera to it (also on double-click).
 - **Open visual diff:** the built-in UE diff tool against HEAD for Blueprints, Data Assets and other assets.
 - **Stage / Unstage / Commit** selected files directly from the tab.
@@ -104,6 +105,7 @@ row selected ──► LevelChangesDiff:
 
 - An actor must be loaded to compare its current state (load the World Partition cell first).
 - No property view for actor folders (`__ExternalObjects__`) or non-content files.
+- With **Hide editor-only components** off, editor-only components (billboards, arrows) appear as added, because the HEAD copy is loaded without them.
 - Only editable properties are compared. For Blueprint graph changes use **Open visual diff**.
 - An actor that was added and then deleted without being committed never existed for Git, so it won't appear in the list.
 - If a file is marked Modified but no properties differ, UE most likely just re-saved it, and you can skip it.

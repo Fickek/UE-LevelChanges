@@ -56,6 +56,7 @@ private:
 	bool bShowModified = true;
 	bool bShowAdded = true;
 	bool bShowDeleted = true;
+	bool bHideEditorOnlyComponents = true;
 
 	TSharedPtr<SListView<TSharedPtr<FChangeEntry>>> ChangeList;
 	TSharedPtr<SListView<TSharedPtr<FPropertyChange>>> DiffList;

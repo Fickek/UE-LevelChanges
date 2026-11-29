@@ -117,7 +117,7 @@ UObject* FLevelChangesDiff::FindHeadObject(const FChangeEntry& Entry, UPackage* 
 	if (!HeadPackage) return nullptr;
 
 	TArray<UObject*> Objects;
-	GetObjectsWithPackage(HeadPackage, Objects, true);
+	GetObjectsWithPackage(HeadPackage, Objects); // nested objects included by default
 
 	if (Entry.Kind == EChangeKind::Actor)
 	{
@@ -219,24 +219,30 @@ void FLevelChangesDiff::DiffSingleObject(const UObject* Old, const UObject* New,
 	}
 }
 
-static void CollectComponents(const UObject* Owner, TMap<FName, const UActorComponent*>& Out)
+static void CollectComponents(const UObject* Owner, TMap<FName, const UActorComponent*>& Out, bool bIgnoreEditorOnly)
 {
 	if (!Owner) return;
 	TArray<UObject*> Subs;
-	GetObjectsWithOuter(Owner, Subs, true);
+	GetObjectsWithOuter(Owner, Subs); // nested objects included by default
 	for (UObject* S : Subs)
 	{
 		if (const UActorComponent* C = Cast<UActorComponent>(S))
 		{
-			if (!C->IsTemplate())
+			if (C->IsTemplate())
 			{
-				Out.Add(C->GetFName(), C);
+				continue;
 			}
+			if (bIgnoreEditorOnly && (C->IsEditorOnly() || C->HasAnyFlags(RF_Transient)))
+			{
+				continue;
+			}
+			Out.Add(C->GetFName(), C);
 		}
 	}
 }
 
-void FLevelChangesDiff::DiffObjects(const UObject* Old, const UObject* New, TArray<TSharedPtr<FPropertyChange>>& Out)
+void FLevelChangesDiff::DiffObjects(const UObject* Old, const UObject* New, TArray<TSharedPtr<FPropertyChange>>& Out,
+	bool bIgnoreEditorOnlyComponents)
 {
 	Out.Reset();
 
@@ -258,8 +264,8 @@ void FLevelChangesDiff::DiffObjects(const UObject* Old, const UObject* New, TArr
 	if (Main->IsA<AActor>())
 	{
 		TMap<FName, const UActorComponent*> OldComps, NewComps;
-		CollectComponents(Old, OldComps);
-		CollectComponents(New, NewComps);
+		CollectComponents(Old, OldComps, bIgnoreEditorOnlyComponents);
+		CollectComponents(New, NewComps, bIgnoreEditorOnlyComponents);
 
 		TSet<FName> AllNames;
 		for (auto& P : OldComps) AllNames.Add(P.Key);

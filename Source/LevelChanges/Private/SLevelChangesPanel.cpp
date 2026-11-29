@@ -189,6 +189,13 @@ void SLevelChangesPanel::Construct(const FArguments& InArgs)
 			[ MakeToggle(LOCTEXT("Add", "Added"), &bShowAdded, Reapply) ]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0)
 			[ MakeToggle(LOCTEXT("Del", "Deleted"), &bShowDeleted, Reapply) ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12, 0, 4, 0)
+			[
+				SNew(SBox).ToolTipText(LOCTEXT("EdOnlyTip", "Skip editor-only and transient components (billboards, arrows, sprites) in the property diff. They exist on the live actor but not on the HEAD copy, so they show up as false 'added' components."))
+				[
+					MakeToggle(LOCTEXT("EdOnly", "Hide editor-only comps"), &bHideEditorOnlyComponents, [this]() { SelectEntry(Selected); })
+				]
+			]
 		]
 
 		// ---------- Main split ----------
@@ -580,7 +587,7 @@ void SLevelChangesPanel::SelectEntry(TSharedPtr<FChangeEntry> Entry)
 
 	if (Current || Head)
 	{
-		FLevelChangesDiff::DiffObjects(Head, Current, Diffs);
+		FLevelChangesDiff::DiffObjects(Head, Current, Diffs, bHideEditorOnlyComponents);
 		if (Diffs.Num() == 0 && Entry->Status == EChangeStatus::Modified)
 		{
 			Header += TEXT("\nNo editable property changes found (file was probably just re-saved).");
